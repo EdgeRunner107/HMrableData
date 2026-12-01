@@ -32,6 +32,8 @@ npm.cmd test
 npm.cmd run build
 npm.cmd run test:browser
 npm.cmd run test:mobile
+npm.cmd run test:donation-types
+python tests/donation_types_live.py
 ```
 
 브라우저 검증은 Python Playwright와 설치된 Chrome을 사용하며 필요한 경우 `python -m pip install -r tests/requirements.txt`로 준비합니다. `HM_LABEL_CHROME`으로 실행 파일을 지정할 수 있습니다.
@@ -47,3 +49,5 @@ Repository: https://github.com/EdgeRunner107/HMrableData.git
 Vite / `npm run build` / `dist`. 환경변수는 `VITE_API_BASE_URL=https://asg-b2.onrender.com`입니다. 서버 비밀키를 VITE 변수에 넣지 않습니다. 기존 SPA rewrite와 Vercel 프로젝트 설정은 유지합니다.
 
 세부 변경·검증·배포 결과는 [최종 보고서](PROJECT_REPORT.md)를 참고하세요. 이전 작업 이력은 Git에 보존되어 있습니다.
+
+후원 유형별 카드/목록은 기존 조회 응답의 `type`과 `amount`를 재사용합니다. 확인된 유형은 계좌후원·투네이션·펀네이션이며 합계는 원본 부호를 유지합니다. 프로젝트 소유자가 `amount` 자체가 실제 원화 금액(KRW)임을 확인했으므로, 환산 없이 천 단위 쉼표와 `원`을 표시합니다. 기존 게임점수·기여도와 전체 후원자 목록은 `점` 표시 및 계산을 유지합니다. 실제 API 검증 명령은 GET만 사용하며 DB에 쓰지 않습니다.

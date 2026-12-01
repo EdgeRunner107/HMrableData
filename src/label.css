@@ -10,3 +10,23 @@ a.secondary-button { display: inline-flex; align-items: center; justify-content:
 .preview-banner label { display: block; margin-top: 8px; }
 .preview-banner select { color: #f4f5f7; background: #0c1118; }
 .unavailable { max-width: 500px; margin: 24px auto; }
+
+/* Additive styles: keep all original statistics, tables and admin styles intact. */
+.viewer-page .selected-banner { flex-wrap: wrap; }
+.viewer-page .selected-banner > div { min-width: 0; overflow-wrap: anywhere; }
+.viewer-page .selected-banner > strong { max-width: 100%; overflow-wrap: anywhere; }
+.donation-type-stats { margin-top: 10px; }
+.donation-type-stats strong { overflow: visible; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.donation-type-lists { display: grid; gap: 10px; margin-top: 12px; }
+.donation-type-panel { min-width: 0; padding: 10px; border: 1px solid #202833; border-radius: 13px; background: #10161e; }
+.donation-type-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.donation-type-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.donation-type-title .mini-icon { flex: 0 0 27px; margin-bottom: 0; }
+.donation-type-title h2 { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.donation-type-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; margin-left: auto; font-size: 9px; color: #cfc7ff; }
+.donation-type-badges > * { min-width: 0; max-width: 100%; padding: 5px 8px; border-radius: 10px; background: rgba(111, 79, 255, 0.13); overflow-wrap: anywhere; }
+.donation-type-table { table-layout: fixed; }
+.donation-type-rank { width: 15%; }
+.donation-type-amount { width: 47%; }
+.donation-type-table th, .donation-type-table td { padding: 9px 6px; white-space: normal; overflow-wrap: anywhere; }
+.donation-type-table .table-name { white-space: normal; overflow-wrap: anywhere; }

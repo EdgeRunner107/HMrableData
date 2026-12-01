@@ -76,7 +76,8 @@ def check_preservation():
     after = (ROOT / 'src/pages/ViewerPage.jsx').read_text(encoding='utf-8')
     start = '  const selectedRows ='
     old = before[before.index(start):before.index('  const scopeSelection =')].replace('스트리머', '멤버').strip()
-    new = after[after.index(start):after.index('  return (\n    <main className="page">')].strip()
+    new = after[after.index(start):after.index('  return (\n    <main className="page">')]
+    new = new.replace('  const donationTypeSummaries = useMemo(() => summarizeDonationTypes(selectedRows), [selectedRows]);\n', '').strip()
     assert old == new, 'Aggregation formula changed'
     assert (original / 'public/logo.jpg').read_bytes() == (ROOT / 'public/logo.jpg').read_bytes()
     passed('Original aggregation block and logo preserved')

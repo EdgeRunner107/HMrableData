@@ -10,6 +10,8 @@ import { LabelLogo, SeasonLinks } from '../components/SiteLayout';
 import { DATA_API_URL, DEFAULT_ROUND } from '../newDataConfig';
 import SeasonTop200 from '../components/SeasonTop200';
 import TablePager from '../components/TablePager';
+import { DonationTypeStats, DonationTypeLists } from '../components/DonationTypeBreakdown';
+import { summarizeDonationTypes } from '../donationTypes';
 
 import {
   Link
@@ -1121,6 +1123,8 @@ export default function ViewerPage({ season: selectedSeason }) {
   };
 
 
+  const donationTypeSummaries = useMemo(() => summarizeDonationTypes(selectedRows), [selectedRows]);
+
   return (
     <main className="page">
       <section className="mobile viewer-page">
@@ -1474,6 +1478,8 @@ export default function ViewerPage({ season: selectedSeason }) {
             </section>
 
 
+            <DonationTypeStats summaries={donationTypeSummaries} />
+
             {/* =====================================
                 02 후원자 목록
             ====================================== */}
@@ -1665,6 +1671,8 @@ export default function ViewerPage({ season: selectedSeason }) {
               <TablePager label="후원자 순위 페이지" count={filteredDonors.length} page={donorPage} onChange={setDonorPage} />
             </section>
 
+
+            <DonationTypeLists summaries={donationTypeSummaries} />
 
             {/* =====================================
                 03 상세내역
