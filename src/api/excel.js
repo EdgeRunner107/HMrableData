@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx/xlsx.mjs';
+import { normalizeContribution } from '../additionalContribution.js';
 
 export const EXCEL_HEADERS = ['아이디', '닉네임', '채팅', '스트리머', '종류', '개수', '시간'];
 
@@ -44,6 +45,8 @@ export function parseExcel(buffer, { season, round }) {
   if (missing.length) throw new Error(`필수 컬럼 누락: ${missing.join(', ')}`);
   if (EXCEL_HEADERS.some(name => headers.filter(h => h === name).length !== 1)) throw new Error('필수 컬럼이 중복되어 있습니다.');
   const indices = EXCEL_HEADERS.map(name => headers.indexOf(name));
+  if (headers.filter(name => name === '기여도').length > 1) throw new Error('기여도 컬럼이 중복되어 있습니다.');
+  const contributionIndex = headers.indexOf('기여도');
   const rows = [], errors = [], excluded = [];
   let dataRows = 0;
   matrix.slice(1).forEach((cells, index) => {
@@ -61,6 +64,7 @@ export function parseExcel(buffer, { season, round }) {
         mapped[name] = String(values[i]);
       });
       rows.push({ _row: rowNumber, ...mapped, 개수: normalizeAmount(values[5]),
+        기여도: normalizeContribution(contributionIndex < 0 ? undefined : cells[contributionIndex]),
         시간: normalizeTime(values[6], !!workbook.Workbook?.WBProps?.date1904), 회차: round, season });
     } catch (error) { errors.push({ row: rowNumber, message: error.message }); }
   });

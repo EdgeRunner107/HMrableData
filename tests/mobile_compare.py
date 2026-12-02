@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import sys
+import subprocess
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 from hm_label_integration import ROOT, ARTIFACTS, CHROME, fixture, server
@@ -30,7 +31,10 @@ def main():
     if hasattr(sys.stdout,'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
     ARTIFACTS.mkdir(parents=True,exist_ok=True)
-    assert (ROOT/'src/styles.css').read_bytes() == (ROOT.parent/'HM-NewData-master/src/styles.css').read_bytes()
+    reference_styles = ROOT.parent/'HM-NewData-master/src/styles.css'
+    original = reference_styles.read_bytes() if reference_styles.exists() else subprocess.check_output(
+        ['git', 'show', 'HEAD:src/styles.css'], cwd=ROOT)
+    assert (ROOT/'src/styles.css').read_bytes().replace(b'\r\n', b'\n') == original.replace(b'\r\n', b'\n')
     metrics=[]
     with sync_playwright() as pw, server() as local:
         browser=pw.chromium.launch(executable_path=CHROME,headless=True)

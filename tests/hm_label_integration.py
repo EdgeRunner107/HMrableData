@@ -109,7 +109,7 @@ def main():
             mock_posts.append({'season': body['season'], 'round': body['round'], 'count': len(body['data'])})
             inserted = [dict(id=100000 + len(state['saved']) + i, team='C팀', season=body['season'], round=body['round'],
                              user_id=r['아이디'], nickname=r['닉네임'], chat=r['채팅'], streamer=r['스트리머'],
-                             type=r['종류'], amount=r['개수'], time=r['시간']) for i, r in enumerate(body['data'])]
+                             type=r['종류'], amount=r['개수'], time=r['시간'], additional_amount=r.get('기여도', 0)) for i, r in enumerate(body['data'])]
             partial = state['uploadMode'] == 'partial'
             if partial:
                 inserted = inserted[100:]

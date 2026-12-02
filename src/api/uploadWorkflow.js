@@ -1,14 +1,22 @@
 import { validateDonationResponse } from './validation.js';
+import { normalizeContribution } from '../additionalContribution.js';
 
-const savedFields = ['user_id', 'nickname', 'chat', 'streamer', 'type', 'amount', 'time', 'round', 'season', 'team'];
-const valueKey = (field, value) => field === 'time' && typeof value === 'string' ? value.replace('T', ' ') : value;
+const savedFields = ['user_id', 'nickname', 'chat', 'streamer', 'type', 'amount', 'time', 'round', 'season', 'team', 'additional_amount'];
+const valueKey = (field, value) => {
+  if (field === 'additional_amount') {
+    if (value == null || (typeof value === 'string' && !value.trim())) throw new Error('서버 저장 응답의 기여도가 누락되었습니다.');
+    return String(normalizeContribution(value));
+  }
+  if (field === 'amount' && value != null) return String(value);
+  return field === 'time' && typeof value === 'string' ? value.replace('T', ' ') : value;
+};
 const rowKey = row => JSON.stringify(savedFields.map(field => valueKey(field, row[field] ?? null)));
 
 function verifyReturnedRows(stored, sent, season, round) {
   const expected = new Map();
   for (const row of sent) {
     const key = rowKey({ user_id: row.아이디, nickname: row.닉네임, chat: row.채팅, streamer: row.스트리머,
-      type: row.종류, amount: row.개수, time: row.시간, season, round, team: 'C팀' });
+      type: row.종류, amount: row.개수, time: row.시간, season, round, team: 'C팀', additional_amount: row.기여도 });
     expected.set(key, (expected.get(key) || 0) + 1);
   }
   for (const row of stored) {
@@ -37,13 +45,16 @@ export function createUploadWorkflow({ post, read, storage }) {
   return async function upload({ rows, season, round, onState = () => {} }) {
     if (busy) throw new Error('업로드가 이미 진행 중입니다.');
     if (!['시즌1', '시즌2', '시즌3'].includes(season) || typeof round !== 'string' || !round.trim() || !rows.length) throw new Error('업로드 범위를 확인해주세요.');
-    const data = rows.map(row => Object.fromEntries(['아이디', '닉네임', '채팅', '스트리머', '종류', '개수', '시간'].map(key => [key, row[key]])));
+    const legacyData = rows.map(row => Object.fromEntries(['아이디', '닉네임', '채팅', '스트리머', '종류', '개수', '시간'].map(key => [key, row[key]])));
+    const data = legacyData.map((row, index) => ({ ...row, 기여도: normalizeContribution(rows[index].기여도) }));
     const payload = { data, season, round };
     const json = JSON.stringify(payload);
     if (new TextEncoder().encode(json).length > 10 * 1024 * 1024) throw new Error('서버 요청 제한 10MB를 초과했습니다. 파일 크기를 줄여주세요.');
     busy = true;
     try {
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+      // Keep the original file identity, including pending/partial records from older clients.
+      // Changing only contribution must not silently insert the same donation rows again.
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({ data: legacyData, season, round })));
       const key = 'hm-label-upload:' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
       if (storage.getItem(key)) throw new Error('이미 전송한 파일입니다. 중복 저장을 막기 위해 재전송하지 않습니다. 등록 내역을 확인해주세요.');
       // 응답이 끊긴 경우에도 재시도하지 않습니다. 저장소 접근 실패 시 전송 전에 중단합니다.

@@ -30,3 +30,12 @@ a.secondary-button { display: inline-flex; align-items: center; justify-content:
 .donation-type-amount { width: 47%; }
 .donation-type-table th, .donation-type-table td { padding: 9px 6px; white-space: normal; overflow-wrap: anywhere; }
 .donation-type-table .table-name { white-space: normal; overflow-wrap: anywhere; }
+.viewer-page .selected-banner > .member-scores { flex: 0 1 auto; text-align: right; }
+.member-scores span { display: block; overflow-wrap: anywhere; }
+.mini-stats .additional-contribution-stat strong { overflow: visible; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.additional-contribution-table .chat-cell { min-width: 120px; }
+@media (max-width: 480px) {
+  .viewer-page .selected-banner { flex-wrap: nowrap; align-items: center; }
+  .viewer-page .selected-banner > div { flex: 0 1 30%; }
+  .viewer-page .selected-banner > .member-scores { flex: 0 1 70%; min-width: 0; font-size: 12px; line-height: 1.7; }
+}

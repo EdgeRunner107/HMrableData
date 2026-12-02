@@ -12,6 +12,7 @@ import SeasonTop200 from '../components/SeasonTop200';
 import TablePager from '../components/TablePager';
 import { DonationTypeStats, DonationTypeLists } from '../components/DonationTypeBreakdown';
 import { summarizeDonationTypes } from '../donationTypes';
+import { summarizeAdditionalContribution, formatContribution, contributionWithAdditional } from '../additionalContribution.js';
 
 import {
   Link
@@ -178,6 +179,7 @@ export default function ViewerPage({ season: selectedSeason }) {
   const [roundError, setRoundError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [detailPage, setDetailPage] = useState(0);
+  const [additionalPage, setAdditionalPage] = useState(0);
   const [donorPage, setDonorPage] = useState(0);
 
   const [
@@ -227,6 +229,7 @@ export default function ViewerPage({ season: selectedSeason }) {
   const error = scopeError || roundError;
   const loadData = () => setRefreshVersion(value => value + 1);
   useEffect(() => { setDetailPage(0); setDonorPage(0); }, [selectedRound, selectedStreamer, search, refreshVersion]);
+  useEffect(() => { setAdditionalPage(0); }, [selectedSeason, selectedRound, selectedStreamer, refreshVersion]);
 
   // 회차 목록과 기존 누적 통계는 선택한 팀/시즌의 전체 회차를 사용한다.
   useEffect(() => {
@@ -1124,6 +1127,7 @@ export default function ViewerPage({ season: selectedSeason }) {
 
 
   const donationTypeSummaries = useMemo(() => summarizeDonationTypes(selectedRows), [selectedRows]);
+  const additionalContribution = useMemo(() => summarizeAdditionalContribution(selectedRows), [selectedRows]);
 
   return (
     <main className="page">
@@ -1374,10 +1378,10 @@ export default function ViewerPage({ season: selectedSeason }) {
                 </p>
               </div>
 
-              <strong>
-                점수 {formatScore(selectedGameTotal)}
-                <br />
-                기여도 {formatScore(selectedContributionTotal)}
+              <strong className="member-scores">
+                <span>게임점수 {formatScore(selectedGameTotal)}</span>
+                <span>기여도점수 {formatScore(selectedContributionTotal)}</span>
+                <span>묻포함기여도 {formatContribution(contributionWithAdditional(selectedContributionTotal, additionalContribution.total))}</span>
               </strong>
             </section>
 
@@ -1474,6 +1478,11 @@ export default function ViewerPage({ season: selectedSeason }) {
                     selectedRows.length
                   }건
                 </strong>
+              </article>
+              <article className="additional-contribution-stat">
+                <div className="mini-icon"><Trophy size={17} /></div>
+                <span>묻기여도</span>
+                <strong>{formatContribution(additionalContribution.total)}</strong>
               </article>
             </section>
 
@@ -1885,6 +1894,42 @@ export default function ViewerPage({ season: selectedSeason }) {
                 </table>
               </div>
               <TablePager label="상세 내역 페이지" count={selectedRows.length} page={detailPage} onChange={setDetailPage} />
+            </section>
+
+            <section className="section additional-contribution-details">
+              <div className="section-title">
+                <div>
+                  <span>03</span>
+                  <div>
+                    <h2>묻상세내역</h2>
+                    <p>{selectedStreamer}가 받은 전체 {additionalContribution.rows.length}건</p>
+                  </div>
+                </div>
+              </div>
+              <div className="table-wrap detail-table-wrap">
+                <table className="excel-table additional-contribution-table">
+                  <thead>
+                    <tr><th>No.</th><th>닉네임</th><th>아이디</th><th>채팅</th><th className="number-cell">묻기여도</th></tr>
+                  </thead>
+                  <tbody>
+                    {additionalContribution.rows.length === 0 ? (
+                      <tr><td colSpan="5" className="empty-table">묻기여도 내역이 없습니다</td></tr>
+                    ) : additionalContribution.rows.slice(additionalPage * 100, (additionalPage + 1) * 100).map((item, index) => (
+                      <tr key={item.id}>
+                        <td className="rank-cell">{additionalPage * 100 + index + 1}</td>
+                        <td>{item.nickname || '-'}</td>
+                        <td className="muted-cell">{item.user_id || '-'}</td>
+                        <td className="chat-cell">{item.chat || '-'}</td>
+                        <td className="number-cell score-cell">{formatContribution(BigInt(item.additional_amount))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr><td colSpan="4">합계</td><td className="number-cell">{formatContribution(additionalContribution.total)}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+              <TablePager label="묻상세내역 페이지" count={additionalContribution.rows.length} page={additionalPage} onChange={setAdditionalPage} />
             </section>
 
 
