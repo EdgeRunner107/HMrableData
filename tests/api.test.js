@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx/xlsx.mjs';
 import { EXCEL_HEADERS, parseExcel, normalizeTime, normalizeAmount } from '../src/api/excel.js';
 import { validateDonationResponse } from '../src/api/validation.js';
 import { createUploadWorkflow, validateUploadResult } from '../src/api/uploadWorkflow.js';
+import { normalizeContribution, summarizeAdditionalContribution, formatContribution, contributionWithAdditional } from '../src/additionalContribution.js';
 
 const season = '시즌1', round = 'HM레이블 12회차';
 const scope = { season, round, team: 'C팀' };
@@ -17,7 +18,7 @@ const fixture = count => Array.from({ length: count }, (_, i) => [String(i).padS
 const storage = () => { const map = new Map(); return { getItem: key => map.get(key), setItem: (key, value) => map.set(key, value), removeItem: key => map.delete(key) }; };
 const response = rows => ({ success: true, count: rows.length, data: rows });
 function serverRows(rows) { return rows.map((row, i) => ({ id: i + 1, ...scope, user_id: row.아이디,
-  nickname: row.닉네임, chat: row.채팅, streamer: row.스트리머, type: row.종류, amount: row.개수, time: row.시간 })); }
+  nickname: row.닉네임, chat: row.채팅, streamer: row.스트리머, type: row.종류, amount: row.개수, time: row.시간, additional_amount: row.기여도 ?? 0 })); }
 
 for (const count of [99, 100, 101, 499, 500, 501, 999, 1000, 1001, 1250, 2500, 2700, 5000, 10000, 10005]) {
   test(`${count} rows: full Excel → one POST → stored IDs → full read verification`, async () => {
@@ -140,4 +141,94 @@ test('definitive pre-write validation rejection allows manual retry after correc
   assert.equal(calls,1);
   assert.equal((await workflow({rows,season,round})).complete,true);
   assert.equal(calls,2);
+});
+
+test('optional contribution uses header names, strict bigint integers and Excel row/column errors', () => {
+  for (const value of [undefined, null, '', '  ', 0, '+0', '-0']) assert.equal(normalizeContribution(value), 0);
+  for (const [value, expected] of [['+1,234', 1234], ['-12,345', -12345], ['9223372036854775807', '9223372036854775807'],
+    ['-9223372036854775808', '-9223372036854775808']]) assert.equal(normalizeContribution(value), expected);
+  for (const value of ['1,23', '1,,000', '1.0', '1e3', '100개', true, {}, [], 1.1, NaN, Infinity,
+    Number.MAX_SAFE_INTEGER + 1, '9223372036854775808', '-9223372036854775809']) assert.throws(() => normalizeContribution(value), /기여도/);
+  const matrix = [['기여도', ...EXCEL_HEADERS], ['-1,234', ...fixture(1)[0]], ['bad', ...fixture(1)[0]], ['  ', ...fixture(1)[0]]];
+  const parsed = parseExcel(excel(matrix), scope);
+  assert.equal(parsed.rows[0].기여도, -1234);
+  assert.equal(parsed.rows[1].기여도, 0);
+  assert.equal(parsed.errors[0].row, 3);
+  assert.match(parsed.errors[0].message, /기여도/);
+  assert.equal(parseExcel(excel([EXCEL_HEADERS, ...fixture(1)]), scope).rows[0].기여도, 0);
+  assert.throws(() => parseExcel(excel([[...EXCEL_HEADERS, '기여도', '기여도'], fixture(1)[0]]), scope), /기여도.*중복/);
+});
+
+test('88 sample rows / 10 nonzero contributions keep identity through payload, response and readback', async () => {
+  const input = fixture(88).map((row, i) => [...row, i < 10 ? (i % 2 ? '-1,234' : '9007199254740993') : '']);
+  const parsed = parseExcel(excel([[...EXCEL_HEADERS, '기여도'], ...input]), scope);
+  assert.equal(parsed.rows.length, 88);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.rows.filter(row => row.기여도 !== 0).length, 10);
+  const stored = serverRows(parsed.rows).map(row => ({ ...row, additional_amount: String(row.additional_amount), amount: String(row.amount) }));
+  const upload = createUploadWorkflow({ storage: storage(), post: async body => {
+    for (const [index, row] of body.data.entries()) {
+      assert.equal(row.아이디, parsed.rows[index].아이디);
+      assert.equal(row.기여도, parsed.rows[index].기여도);
+      assert.equal(row.개수, parsed.rows[index].개수);
+    }
+    return { success: true, requestedRows: 88, insertedRows: 88, failedRows: 0, data: stored };
+  }, read: async () => response(stored) });
+  assert.equal((await upload({ rows: parsed.rows, season, round })).complete, true);
+});
+
+test('pre-change upload fingerprints block old files including saved/pending/partial/unknown states', async () => {
+  const rows = parseExcel(excel([EXCEL_HEADERS, ...fixture(1)]), scope).rows;
+  const legacyData = rows.map(row => Object.fromEntries(EXCEL_HEADERS.map(key => [key, row[key]])));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({ data: legacyData, season, round })));
+  const key = 'hm-label-upload:' + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  for (const status of ['saved', 'pending', 'partial', 'unknown']) {
+    const memory = storage(); memory.setItem(key, status);
+    let calls = 0;
+    const upload = createUploadWorkflow({ storage: memory, post: async () => { calls++; } });
+    for (const contribution of [undefined, 0, 120000]) {
+      await assert.rejects(upload({ rows: rows.map(row => ({ ...row, 기여도: contribution })), season, round }), /이미 전송/);
+    }
+    assert.equal(calls, 0);
+  }
+});
+
+test('missing/changed/unsafe DB contribution in upload response or readback can never complete', async () => {
+  const rows = parseExcel(excel([[...EXCEL_HEADERS, '기여도'], [...fixture(1)[0], '9007199254740993']]), scope).rows;
+  for (const value of [undefined, null, '', '9007199254740992', 9007199254740992]) {
+    const original = serverRows(rows);
+    const changed = original.map(row => ({ ...row, additional_amount: value }));
+    const resultBody = data => ({ success: true, requestedRows: 1, insertedRows: 1, failedRows: 0, data });
+    const badResponse = createUploadWorkflow({ storage: storage(), post: async () => resultBody(changed), read: async () => response(changed) });
+    await assert.rejects(badResponse({ rows, season, round }));
+    const badRead = createUploadWorkflow({ storage: storage(), post: async () => resultBody(original), read: async () => response(changed) });
+    assert.equal((await badRead({ rows, season, round })).complete, false);
+  }
+});
+
+test('additional summary preserves order, repeated nicknames, signs and totals across display pages', () => {
+  const rows = Array.from({ length: 205 }, (_, i) => ({ id: i + 1, nickname: '반복', additional_amount: i % 2 ? '-10' : '9007199254740993' }));
+  rows.push({ id: 206, additional_amount: 0 }, { id: 207 });
+  const summary = summarizeAdditionalContribution(rows);
+  assert.equal(summary.rows.length, 205);
+  assert.deepEqual(summary.rows.map(row => row.id), rows.slice(0, 205).map(row => row.id));
+  assert.equal(summary.total, 103n * 9007199254740993n - 1020n);
+  assert.equal(formatContribution(-1234n), '-1,234점');
+  assert.equal(contributionWithAdditional(7678300, 120000n), 7798300n);
+  assert.equal(contributionWithAdditional(7678300, 0n), 7678300n);
+  assert.deepEqual(summarizeAdditionalContribution([{ additional_amount: null }, {}]), { rows: [], total: 0n });
+});
+
+test('nonzero signed contributions survive partial batch storage and keep retries locked', async () => {
+  const rows = parseExcel(excel([[...EXCEL_HEADERS, '기여도'], ...fixture(205).map((row, i) => [...row, i % 2 ? -1234 : 1000])]), scope).rows;
+  const stored = serverRows(rows).filter((_, i) => i < 100 || i >= 200);
+  const upload = createUploadWorkflow({ storage: storage(), post: async () => ({
+    success: false, requestedRows: 205, insertedRows: 105, failedRows: 100,
+    failedBatches: [{ batchNumber: 2, startIndex: 100, endIndex: 199, count: 100 }], data: stored
+  }), read: async () => response(stored) });
+  const result = await upload({ rows, season, round });
+  assert.equal(result.complete, false);
+  assert.equal(result.verifiedRows, 105);
+  assert.equal(result.data[1].additional_amount, -1234);
+  await assert.rejects(upload({ rows, season, round }), /이미 전송/);
 });
